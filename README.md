@@ -90,6 +90,8 @@ Arama listesinde her ilanın başlığının yanında bir rozet çıkar:
 
 Rozetler sadece açık olan sayfayı okur; Sahibinden'e fazladan istek atılmaz.
 
+**⇅ Puana göre:** Arama sayfasında sağ alttaki düğmeye basınca sayfadaki ilanlar Sahibinden'in içinde yüksek puandan düşüğe dizilir: önce filtreyi geçenler ve doğrulanamayanlar (puana göre), sonra hiç açmadığın ilanlar (puanları yok, sayfadaki sırasıyla), en altta soluk olarak elenen, satılan ve vazgeçilen ilanlar. Yanındaki **elenenler dahil** kapatılınca bunlar gizlenir. Seçimin sayfalar arasında kalır; düğmeyi tekrar basınca Sahibinden'in asıl sırasına döner. Sadece açık olan sayfa sıralanır (diğer sayfalar için Sahibinden'e istek atılmaz); daha çok ilanı birlikte sıralamak için Sahibinden'in "sayfada 50 ilan" seçeneğini kullan.
+
 ### Kendin doğrulama
 
 "Kontrol edilecekler" listesinde, ilandan doğrulanamayan her şartın yanında **Var / Yok** düğmeleri çıkar (ör. "Hayalet gösterge (HUD) ilanda geçmiyor"). İlana bakıp işaretlersin: **Var** dersen ilan o şartı sağlamış sayılır ve sıralamaya girer, **Yok** dersen elenir. Yanlış bastıysan **geri al** ile kaldırırsın; elenenler listesindeki ilanlarda da bu düğme durur.

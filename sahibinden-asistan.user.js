@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Sahibinden Araç Asistanı
 // @namespace    sahibinden-asistan
-// @version      0.14.0
+// @version      0.15.0
 // @description  Gezdiğin ilanları toplar, filtreler, puanlar; yerel AI (Ollama) ile görsel ve metin analizi yapar, piyasa analizi çıkarır. İstersen verileri GitHub üzerinden kendi bilgisayarların ve arkadaşlarınla paylaşır.
 // @homepageURL  https://github.com/registerkayitey-sudo/sahibinden-asistan
 // @updateURL    https://raw.githubusercontent.com/registerkayitey-sudo/sahibinden-asistan/main/sahibinden-asistan.user.js
@@ -1170,6 +1170,14 @@
     return { suggested: best.cfg, before, after: best.after, n: ranked.length, pairs: (ranked.length * (ranked.length - 1)) / 2, changes, important: imp, floor: Math.round(IMPORTANT_SHARE * S) };
   }
 
+  // Arama sayfasını puana göre sıralama. items: [{ id, idx (sayfadaki asıl sıra), group, score }];
+  // group 0: filtreyi geçen ya da doğrulanamayan, 1: hiç açılmamış ("yeni", puanı yok), 2: elenen / satılan / vazgeçilen.
+  // Sıra: önce 0 (puana göre), sonra 1 (asıl sırasıyla), sonra 2 (puana göre); withRejected kapalıysa 2 gizlenir.
+  function searchSortOrder(items, withRejected) {
+    const sorted = [...items].sort((a, b) => a.group - b.group || (a.group === 1 ? 0 : b.score - a.score) || a.idx - b.idx);
+    return { order: sorted.map((x) => x.id), hidden: new Set(withRejected ? [] : items.filter((x) => x.group === 2).map((x) => x.id)) };
+  }
+
   // ---------------------------------------------------------------------------
   // Claude için özet
   // ---------------------------------------------------------------------------
@@ -1273,7 +1281,7 @@
     DEFAULT_CONFIG, fold, findKeyword, parseTramer, evalHard, evalCriteria, kmScore, tramerScore, scoreListing, ruleFlags, marketModel, computeRows, claudePrompt,
     stableStringify, mergeSame, combineOther, ownCopyOf, manualOf, STATUSES, trackOf, comparePrompt,
     countPhotoAnswer, voteDecided, voteResult, spreadOrder, visionAccuracy, listBadge, visionKey,
-    rangeScore, calibrate, pairAgreement, colorOf, partCounts, isSold, sameCar, findRelist, relistOf, importantOf,
+    rangeScore, calibrate, pairAgreement, colorOf, partCounts, searchSortOrder, isSold, sameCar, findRelist, relistOf, importantOf,
     EMPTY_FILTER, filterFacets, rowHas, filterActive, matchFilter, applyFilter, facetCounts,
   };
   if (typeof module !== 'undefined' && module.exports) {
@@ -1589,6 +1597,57 @@
       r.a.after(...els);
       r.row.style.opacity = b.dim ? '0.5' : '';
     }
+    applySearchSort(rows, all, cfg);
+  }
+
+  // "⇅ Puana göre": sadece açık arama sayfasındaki satırları yeniden dizer (diğer sayfalar için Sahibinden'e istek atılmaz).
+  // Ayar sayfalar arasında kalır; kapatınca Sahibinden'in asıl sırasına döner.
+  const loadSearchSort = () => ({ on: false, withRejected: true, ...GM_getValue('searchSort', {}) });
+  // Sonuç tablosunun ilk hali (reklam satırları dahil): "asıl sıraya dön"de her satır eski yerine döner
+  const searchOrigChildren = new WeakMap();
+  const saveSearchSort = (x) => GM_setValue('searchSort', x);
+
+  function applySearchSort(rows, all, cfg) {
+    const st = loadSearchSort();
+    // Satırın sayfadaki asıl sırası; sonradan yüklenen satırlar sona eklenir
+    let next = Math.max(-1, ...rows.map((r) => Number(r.row.dataset.saOrig ?? -1))) + 1;
+    for (const r of rows) if (r.row.dataset.saOrig === undefined) r.row.dataset.saOrig = String(next++);
+    const items = rows.map((r) => {
+      const l = all[r.id];
+      let group = 1, score = 0;
+      if (l) {
+        try {
+          group = isClosed(l) || evalHard(l, cfg).status === 'elendi' ? 2 : 0;
+          score = scoreListing(l, cfg).total;
+        } catch (e) {
+          group = 1; // bozuk kayıt: puansız say
+        }
+      }
+      return { id: r.id, idx: Number(r.row.dataset.saOrig), group, score, row: r.row };
+    });
+    const plan = st.on ? searchSortOrder(items, st.withRejected) : { order: [...items].sort((a, b) => a.idx - b.idx).map((x) => x.id), hidden: new Set() };
+    for (const it of items) it.row.style.display = plan.hidden.has(it.id) ? 'none' : '';
+    const byId = new Map(items.map((it) => [it.id, it.row]));
+    const desired = plan.order.map((id) => byId.get(id));
+    const current = rows.map((r) => r.row);
+    const parent = current[0].parentNode;
+    if (!searchOrigChildren.has(parent)) searchOrigChildren.set(parent, [...parent.children]);
+    const orig = searchOrigChildren.get(parent);
+    if (!st.on && orig.every((el) => el.parentNode === parent)) {
+      // Asıl sıraya dön: tablonun ilk hali (reklamlar dahil), sonradan eklenen satırlar sonda
+      const want = [...orig, ...[...parent.children].filter((el) => !orig.includes(el))];
+      if (!want.every((el, i) => parent.children[i] === el)) {
+        const frag = document.createDocumentFragment();
+        want.forEach((el) => frag.appendChild(el));
+        parent.appendChild(frag);
+      }
+    } else if (!desired.every((row, i) => row === current[i]) && desired.every((row) => row.parentNode === parent)) {
+      const anchor = current[0].previousSibling;
+      const frag = document.createDocumentFragment();
+      desired.forEach((row) => frag.appendChild(row));
+      parent.insertBefore(frag, anchor ? anchor.nextSibling : parent.firstChild);
+    }
+    return { total: items.length, hidden: plan.hidden.size, fresh: items.filter((x) => x.group === 1).length, out: items.filter((x) => x.group === 2).length };
   }
 
   // Kaydedilmemiş not taslağını sessizce kaydet (değişmediyse dokunma)
@@ -1617,7 +1676,7 @@
   // Sonuçlar sayfa yenilenmeden değişirse (sıralama, sayfa) rozetleri tazele; kendi rozetlerimizin değişimini sayma
   function watchSearch() {
     new MutationObserver((muts) => {
-      const ours = muts.every((m) => [...m.addedNodes, ...m.removedNodes].every((n) => n.nodeType === 1 && n.classList.contains('sa-badge')));
+      const ours = muts.every((m) => [...m.addedNodes, ...m.removedNodes].every((n) => n.nodeType === 1 && (n.classList.contains('sa-badge') || n.dataset.saOrig !== undefined)));
       if (!ours) queueDecorate();
     }).observe(document.body, { childList: true, subtree: true });
   }
@@ -2247,6 +2306,8 @@
     button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
     button:disabled { opacity: .5; cursor: default; }
     .fab button { box-shadow: 0 2px 10px rgba(0,0,0,.18); }
+    .fab .fabcheck { display: flex; align-items: center; gap: 6px; background: var(--bg); color: var(--fg); border: 1px solid var(--line); border-radius: 8px;
+      padding: 6px 10px; font-size: 13px; box-shadow: 0 2px 10px rgba(0,0,0,.18); cursor: pointer; }
     .toast { position: fixed; right: 16px; bottom: 64px; z-index: 2147483647; background: var(--bg); border: 1px solid var(--line);
       border-radius: 8px; padding: 8px 12px; box-shadow: 0 2px 10px rgba(0,0,0,.18); max-width: 360px; }
     .panel { position: fixed; inset: 4vh 2vw; z-index: 2147483647; background: var(--bg); border: 1px solid var(--line); border-radius: 12px;
@@ -3236,6 +3297,11 @@
       const queued = new Set(queue.map(key));
       const fresh = collectSearchLinks().filter((u) => !saved.has(key(u)) && !queued.has(key(u)));
       if (fresh.length) fab += `<button data-action="enqueue">Sayfadaki ${fresh.length} yeni ilanı kuyruğa ekle</button>`;
+      if (searchRows().length) {
+        const ss = loadSearchSort();
+        if (ss.on) fab += `<label class="fabcheck" title="Elenen, satılan ve vazgeçilen ilanlar en altta gösterilsin mi?"><input type="checkbox" data-search-rej ${ss.withRejected ? 'checked' : ''}> elenenler dahil</label>`;
+        fab += `<button data-action="search-sort" class="${ss.on ? 'primary' : ''}" title="${ss.on ? 'Sahibinden\'in asıl sırasına dön' : 'Bu sayfadaki ilanları puana göre yüksekten düşüğe diz'}">⇅ Puana göre${ss.on ? ' ✓' : ''}</button>`;
+      }
     }
     fab += `<button data-action="toggle">🚗 Asistan (${count})</button></div>`;
 
@@ -3440,6 +3506,15 @@
     const refClear = e.target.closest('[data-ref-clear]');
     if (refClear) return setReference(refClear.dataset.refClear, null);
 
+    // Arama sayfası: elenenler dahil / değil
+    const rejBox = e.target.closest('input[data-search-rej]');
+    if (rejBox) {
+      saveSearchSort({ ...loadSearchSort(), withRejected: rejBox.checked });
+      const rows = searchRows();
+      if (rows.length) applySearchSort(rows, loadAllListings(), loadConfig());
+      return render();
+    }
+
     // Karşılaştırma seçimi
     const cmpBox = e.target.closest('input[data-cmp]');
     if (cmpBox) {
@@ -3534,6 +3609,18 @@
       if (!confirm('Elle yaptığın sıralama temizlensin mi? Puan ayarlarına dokunulmaz.')) return;
       saveOrder([]);
       return render();
+    }
+    if (action === 'search-sort') {
+      const ss = { ...loadSearchSort(), on: !loadSearchSort().on };
+      saveSearchSort(ss);
+      const rows = searchRows();
+      const res = rows.length ? applySearchSort(rows, loadAllListings(), loadConfig()) : null;
+      render();
+      if (ss.on && res) {
+        rows[0] && searchRows()[0].row.scrollIntoView({ block: 'center', behavior: 'smooth' });
+        toast(`Sayfadaki ${res.total} ilan puana göre dizildi${res.fresh ? ` · ${res.fresh} açılmamış ilan puansız, sonra` : ''}${res.out ? ` · ${res.out} elenen/satılan ${res.hidden ? 'gizli' : 'en altta'}` : ''}. Sadece bu sayfa sıralanır.`, 6000);
+      } else if (res) toast('Sahibinden\'in asıl sırasına dönüldü.');
+      return;
     }
     if (action === 'card') {
       state.cardOpen = !state.cardOpen;

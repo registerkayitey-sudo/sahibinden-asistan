@@ -41,6 +41,7 @@ Proje sahibi (efe) ve arkadaşı geliştiriyor. `main`'e giren her şey Tampermo
 - Boya/değişen: `.car-parts > div`. Sınıflar parçayı (`front-hood`, `roof`…) ve durumu (`original-new`, `local-painted-new`, `painted-new`, `changed-new`) veriyor.
 - Fotoğraflar: `https://i0.shbdn.com/photos/…/<önek>_<ilanNo><kod>.jpg`. Önekler `thmb_`, `x5_`, `x16_`; analizde 528 px'lik `x5_` kullanılıyor.
 - Arama sonuçları (rozetler, `searchRows`): **gerçek sayfayla henüz doğrulanmadı.** Beklenen: `tr.searchResultsItem[data-id]`, başlık `a.classifiedTitle`, fiyat `.searchResultsPriceValue`. Yedek olarak ilan numarası linkten, fiyat "… TL" yazan hücreden okunuyor.
+- "⇅ Puana göre" (`applySearchSort`, sıra mantığı `searchSortOrder` testli): sadece açık arama sayfasındaki satırları yeniden dizer; satırın asıl sırası `data-sa-orig`'te, tablonun ilk hali (reklam satırları dahil) `searchOrigChildren`'da, ayar GM `searchSort`'ta. Gözlemci (`watchSearch`) kendi rozetlerimizi ve `data-sa-orig`'li satır taşımalarını yok sayar, yoksa sonsuz döngü olur.
 - Tramer ayrı bir alan değil, açıklamada metin olarak geçiyor (ör. "595.000TL TRAMER KAYDI VARDIR").
 
 ## Yerel AI

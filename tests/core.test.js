@@ -379,6 +379,18 @@ eq('kalibrasyon: boyalı parçanın önemini bulur', pc.suggested.scoring.paint.
 eq('kalibrasyon: değişen parçaya puan verir', pc.suggested.scoring.changed.points > 0, true);
 eq('kalibrasyon: uyum yüksek', pc.after >= 0.9, true);
 
+// Arama sayfasını puana göre sıralama
+const ssItems = [
+  { id: 'a', idx: 0, group: 0, score: 50 }, { id: 'b', idx: 1, group: 2, score: 120 }, { id: 'c', idx: 2, group: 1, score: 0 },
+  { id: 'd', idx: 3, group: 0, score: 110 }, { id: 'e', idx: 4, group: 1, score: 0 }, { id: 'f', idx: 5, group: 0, score: 50 }, { id: 'g', idx: 6, group: 2, score: 30 },
+];
+const ss1 = A.searchSortOrder(ssItems, true);
+eq('arama sırası: geçenler puana göre, sonra açılmamışlar asıl sırasıyla, sonra elenenler', ss1.order, ['d', 'a', 'f', 'c', 'e', 'b', 'g']);
+eq('arama sırası: elenenler dahilken gizli yok', ss1.hidden.size, 0);
+const ss2 = A.searchSortOrder(ssItems, false);
+eq('arama sırası: elenenler dahil değilken gizlenir', [...ss2.hidden].sort(), ['b', 'g']);
+eq('arama sırası: girdiyi değiştirmez', ssItems.map((x) => x.id).join(''), 'abcdefg');
+
 // ayarlar-bmw.json, script'teki varsayılan ayarların birebir kopyası olmalı
 const fileCfg = JSON.parse(require('fs').readFileSync(path.join(__dirname, '..', 'ayarlar-bmw.json'), 'utf8'));
 eq('ayarlar-bmw.json = DEFAULT_CONFIG', require('util').isDeepStrictEqual(fileCfg, A.DEFAULT_CONFIG), true);
