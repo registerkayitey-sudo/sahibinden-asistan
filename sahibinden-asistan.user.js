@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Sahibinden Araç Asistanı
 // @namespace    sahibinden-asistan
-// @version      0.15.0
+// @version      0.15.1
 // @description  Gezdiğin ilanları toplar, filtreler, puanlar; yerel AI (Ollama) ile görsel ve metin analizi yapar, piyasa analizi çıkarır. İstersen verileri GitHub üzerinden kendi bilgisayarların ve arkadaşlarınla paylaşır.
 // @homepageURL  https://github.com/registerkayitey-sudo/sahibinden-asistan
 // @updateURL    https://raw.githubusercontent.com/registerkayitey-sudo/sahibinden-asistan/main/sahibinden-asistan.user.js
@@ -2405,12 +2405,14 @@
     .refs { display: flex; flex-wrap: wrap; gap: 12px; margin: 6px 0 12px; }
     .refs figure { margin: 0; font-size: 12px; }
     .myrank { list-style: none; padding: 0; margin: 6px 0 14px; }
-    .myrank li { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; margin-bottom: 4px; background: var(--bg); }
+    .myrank li { display: flex; align-items: flex-start; gap: 8px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; margin-bottom: 4px; background: var(--bg); }
     .myrank li.drop-before { box-shadow: 0 -3px 0 var(--accent); }
     .myrank li.drop-after { box-shadow: 0 3px 0 var(--accent); }
     .myrank .grip { cursor: grab; color: var(--muted); user-select: none; }
     .myrank .pos { font-weight: 700; min-width: 22px; text-align: right; }
     .myrank .t { flex: 1; min-width: 0; }
+    .myrank .grip, .myrank .pos, .myrank .mbtns { margin-top: 2px; }
+    .myrank .grip { cursor: grab; padding: 0 2px; }
     .myrank .meta { color: var(--muted); font-size: 12px; white-space: nowrap; }
     .calib { background: var(--bg2); border-radius: 8px; padding: 10px 12px; margin: 8px 0 12px; }
     .calib .big { font-size: 18px; font-weight: 700; }
@@ -3022,8 +3024,10 @@
             const st = r ? r.hard.status : null;
             const where = g ? `genel listede #${g}` : isSold(l) ? 'satıldı' : st === 'elendi' ? 'elendi' : st === 'belirsiz' ? 'doğrulanamadı' : isClosed(l) ? 'vazgeçildi' : '';
             const sp = sugPos ? sugPos.get(id) : null;
-            return `<li draggable="true" data-rank-id="${esc(id)}"><span class="grip" title="Sürükle">⠿</span><span class="pos">${i + 1}</span>
-              <span class="t"><a href="${esc(safeUrl(l.url))}" target="_blank">${esc(l.title)}</a>${statusChip(l)}<div class="meta">${fmtTL(l.price)} · ${fmtNum(l.km)} km · ${esc(l.year ?? '–')} · ${where}${sp ? ` · öneriyle ${sp}. sırada${sp !== i + 1 ? (sp < i + 1 ? ' ↑' : ' ↓') : ' ✓'}` : ''}</div></span>
+            // Sadece tutamaç sürüklenir: ayrıntılardaki not alanında metin seçerken satır sürüklenmesin
+            return `<li data-rank-id="${esc(id)}"><span class="grip" draggable="true" title="Sürükleyerek taşı">⠿</span><span class="pos">${i + 1}</span>
+              <div class="t"><a href="${esc(safeUrl(l.url))}" target="_blank">${esc(l.title)}</a>${statusChip(l)}<div class="meta">${fmtTL(l.price)} · ${fmtNum(l.km)} km · ${esc(l.year ?? '–')} · ${where}${sp ? ` · öneriyle ${sp}. sırada${sp !== i + 1 ? (sp < i + 1 ? ' ↑' : ' ↓') : ' ✓'}` : ''}</div>
+                ${r ? `<details ${state.openRows.has(String(l.id)) ? 'open' : ''}><summary data-row="${esc(l.id)}">ayrıntılar</summary>${detailBlock(r)}</details>` : ''}</div>
               <span class="mbtns"><button class="mini" data-rank-move="up" data-id="${esc(id)}" ${i ? '' : 'disabled'}>↑</button><button class="mini" data-rank-move="down" data-id="${esc(id)}" ${i < order.length - 1 ? '' : 'disabled'}>↓</button><button class="mini" data-rank-remove="${esc(id)}" title="Sıralamadan çıkar">×</button>${rejectBtn(l, true)}</span></li>`;
           })
           .join('')}</ol>`
